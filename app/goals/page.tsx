@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Loader2, Pencil, Plus, Target, Trash2 } from "lucide-react";
+import { CheckCircle2, Loader2, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/Field";
@@ -10,14 +10,14 @@ import { PageShell } from "@/components/PageShell";
 import { Reveal } from "@/components/motion/Reveal";
 import { useFetch } from "@/hooks/useFetch";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
-import { api, ENDPOINTS, errMsg, num, UPDATE_METHOD, type Goal } from "@/lib/reboot-api";
+import { api, ENDPOINTS, errMsg, getUserId, normGoal, UPDATE_METHOD, type Goal } from "@/lib/reboot-api";
 import { btnGhost, btnPrimary, cardCls, iconBtn } from "@/lib/styles";
 
-const empty = { title: "", target: "", current: "0" };
+const empty = { type: "", target: "", targetDate: "" };
 
 export default function GoalsPage() {
   const ready = useRequireAuth();
-  const goals = useFetch<Goal[]>(ready ? ENDPOINTS.goals : null, { list: true });
+  const goals = useFetch<Record<string, unknown>[]>(ready ? ENDPOINTS.goals : null, { list: true });
 
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
   const [deleting, setDeleting] = useState<Goal | null>(null);
@@ -32,7 +32,7 @@ export default function GoalsPage() {
   }
 
   function openEdit(g: Goal) {
-    setForm({ title: g.title, target: String(num(g.target)), current: String(num(g.current)) });
+    setForm({ type: g.type, target: String(g.target), targetDate: g.targetDate });
     setError("");
     setEditing(g);
   }
@@ -40,16 +40,24 @@ export default function GoalsPage() {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!editing) return;
+    const uid = getUserId();
+    if (!uid) {
+      setError("Could not identify the logged-in user. Please log in again.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const body = JSON.stringify({
-        title: form.title.trim(),
-        target: Number(form.target),
-        current: Number(form.current),
-      });
-      if (editing === "new") await api(ENDPOINTS.goals, { method: "POST", body });
-      else await api(`${ENDPOINTS.goals}/${editing.id}`, { method: UPDATE_METHOD, body });
+      const data: Record<string, unknown> = {
+        goal_type: form.type.trim(),
+        target_value: Number(form.target),
+      };
+      if (form.targetDate) data.target_date = form.targetDate;
+      if (editing === "new") {
+        await api(ENDPOINTS.goals, { method: "POST", body: JSON.stringify({ ...data, user_id: uid, status: "Active" }) });
+      } else {
+        await api(`${ENDPOINTS.goals}/${editing.id}`, { method: UPDATE_METHOD, body: JSON.stringify(data) });
+      }
       setEditing(null);
       goals.reload();
     } catch (err) {
@@ -59,11 +67,11 @@ export default function GoalsPage() {
     }
   }
 
-  async function addProgress(g: Goal) {
+  async function toggleDone(g: Goal) {
     try {
       await api(`${ENDPOINTS.goals}/${g.id}`, {
         method: UPDATE_METHOD,
-        body: JSON.stringify({ current: num(g.current) + 1 }),
+        body: JSON.stringify({ status: g.status === "Completed" ? "Active" : "Completed" }),
       });
       goals.reload();
     } catch (err) {
@@ -88,12 +96,13 @@ export default function GoalsPage() {
 
   if (!ready) return null;
 
-  const list = goals.data ?? [];
+  const uid = getUserId();
+  const list = (goals.data ?? []).map(normGoal).filter((g) => uid === null || g.userId === uid);
 
   return (
     <PageShell
       title="Goals"
-      subtitle="Mag-set ng target at subaybayan ang progress mo."
+      subtitle="Set your targets and track your progress."
       action={
         <button type="button" onClick={openNew} className={btnPrimary}>
           <Plus className="size-4" /> New goal
@@ -115,8 +124,8 @@ export default function GoalsPage() {
       ) : list.length === 0 ? (
         <EmptyState
           icon={Target}
-          title="Wala ka pang goals"
-          text="Gumawa ng unang goal, halimbawa: 20 workouts ngayong buwan."
+          title="No goals yet"
+          text="Create your first goal, for example: Weight Gain with a target of 55 kg."
           action={
             <button type="button" onClick={openNew} className={btnPrimary}>
               <Plus className="size-4" /> New goal
@@ -126,51 +135,41 @@ export default function GoalsPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {list.map((g, i) => {
-            const target = Math.max(1, num(g.target));
-            const pct = Math.min(100, Math.round((num(g.current) / target) * 100));
-            const done = num(g.current) >= target;
+            const done = g.status === "Completed";
             return (
               <Reveal key={g.id} delay={i * 70}>
                 <article className={`${cardCls} h-full space-y-4 p-5 transition duration-300 hover:-translate-y-1 hover:border-emerald-500/40`}>
                   <div className="flex items-start justify-between gap-2">
-                    <h2 className="font-semibold">{g.title}</h2>
+                    <h2 className="font-semibold">{g.type}</h2>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                         done ? "bg-emerald-500/15 text-emerald-400" : "bg-white/10 text-neutral-300"
                       }`}
                     >
-                      {done ? "Completed" : "Active"}
+                      {g.status}
                     </span>
                   </div>
 
-                  <div>
-                    <div
-                      className="h-2 overflow-hidden rounded-full bg-neutral-800"
-                      role="progressbar"
-                      aria-valuenow={pct}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                    >
-                      <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-700" style={{ width: `${pct}%` }} />
-                    </div>
-                    <p className="mt-2 text-sm text-neutral-400">
-                      {num(g.current)} / {num(g.target)} ({pct}%)
+                  <div className="space-y-1 text-sm text-neutral-400">
+                    <p>
+                      Target: <span className="font-medium text-white">{Number(g.target)}</span>
                     </p>
+                    <p>Target date: {g.targetDate || "Not set"}</p>
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <button type="button" className={btnGhost} onClick={() => addProgress(g)} disabled={done}>
-                      <Plus className="size-4" /> +1
+                    <button type="button" className={btnGhost} onClick={() => toggleDone(g)}>
+                      <CheckCircle2 className="size-4" /> {done ? "Reopen" : "Mark completed"}
                     </button>
                     <div className="flex gap-2">
-                      <button type="button" className={iconBtn} onClick={() => openEdit(g)} aria-label={`Edit ${g.title}`}>
+                      <button type="button" className={iconBtn} onClick={() => openEdit(g)} aria-label={`Edit ${g.type}`}>
                         <Pencil className="size-4" />
                       </button>
                       <button
                         type="button"
                         className={`${iconBtn} text-red-400 hover:bg-red-500/10 hover:text-red-300`}
                         onClick={() => setDeleting(g)}
-                        aria-label={`Delete ${g.title}`}
+                        aria-label={`Delete ${g.type}`}
                       >
                         <Trash2 className="size-4" />
                       </button>
@@ -185,10 +184,16 @@ export default function GoalsPage() {
 
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "New goal" : "Edit goal"}>
         <form onSubmit={save} className="space-y-4">
-          <Field label="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+          <Field label="Goal type" list="goal-types" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} required />
+          <datalist id="goal-types">
+            <option value="Weight Gain" />
+            <option value="Weight Loss" />
+            <option value="Muscle Gain" />
+            <option value="Endurance" />
+          </datalist>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Target" type="number" min="1" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} required />
-            <Field label="Current" type="number" min="0" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} required />
+            <Field label="Target value" type="number" step="0.01" min="0" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} required />
+            <Field label="Target date" type="date" value={form.targetDate} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} />
           </div>
           {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
@@ -205,7 +210,7 @@ export default function GoalsPage() {
       <ConfirmModal
         open={deleting !== null}
         title="Delete goal?"
-        text={`Buburahin ang "${deleting?.title ?? ""}". Hindi na ito mababawi.`}
+        text={`"${deleting?.type ?? ""}" will be deleted. This can't be undone.`}
         busy={busy}
         onCancel={() => setDeleting(null)}
         onConfirm={remove}

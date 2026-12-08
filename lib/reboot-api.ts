@@ -31,20 +31,21 @@ export type Exercise = {
 
 export type Goal = {
   id: number | string;
-  title: string;
+  userId: number;
+  type: string;
   target: number | string;
-  current: number | string;
-  status?: string;
+  targetDate: string;
+  status: string;
 };
 
 export type ActivityLog = {
   id: number | string;
+  userId: number;
   exerciseId: number | string;
+  exerciseName: string;
   durationMin: number | string;
-  calories?: number | string;
+  calories: number | string;
   date: string;
-  exercise?: { name?: string };
-  exerciseName?: string;
 };
 
 /* ---------- token ---------- */
@@ -187,3 +188,48 @@ export function logout() {
 }
 
 export const num = (v: number | string | undefined | null) => Number(v ?? 0);
+
+/* ---------- backend -> frontend mappers ---------- */
+
+type Raw = Record<string, unknown>;
+const day = (v: unknown) => (typeof v === "string" ? v.slice(0, 10) : "");
+
+export const normGoal = (r: Raw): Goal => ({
+  id: r.goal_id as number,
+  userId: Number(r.user_id),
+  type: String(r.goal_type ?? ""),
+  target: (r.target_value as string | number) ?? 0,
+  targetDate: day(r.target_date),
+  status: String(r.status ?? "Active"),
+});
+
+export const normExercise = (r: Raw): Exercise => ({
+  id: r.exercise_id as number,
+  name: String(r.exercise_name ?? ""),
+  category: String(r.category ?? ""),
+  caloriesPerMin: (r.calories_per_minute as string | number) ?? 0,
+});
+
+export const normLog = (r: Raw): ActivityLog => ({
+  id: r.log_id as number,
+  userId: Number(r.user_id),
+  exerciseId: r.exercise_id as number,
+  exerciseName: String(r.exercise_name ?? ""),
+  durationMin: (r.duration_minutes as string | number) ?? 0,
+  calories: (r.calories_burned as string | number) ?? 0,
+  date: day(r.date_completed),
+});
+
+/* ---------- current user id (from the JWT) ---------- */
+
+export function getUserId(): number | null {
+  try {
+    const t = getToken();
+    if (!t) return null;
+    const payload = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    const id = payload.sub ?? payload.user_id ?? payload.userId ?? payload.id;
+    return id != null && !Number.isNaN(Number(id)) ? Number(id) : null;
+  } catch {
+    return null;
+  }
+}

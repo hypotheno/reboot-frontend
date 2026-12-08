@@ -2,11 +2,10 @@ import Link from "next/link";
 import { Dumbbell, Target, ClipboardList } from "lucide-react";
 import { Reveal } from "@/components/motion/Reveal";
 
-// I-adjust ang text dito
 const modules = [
-  { icon: Target, title: "Goals", text: "Mag-set ng target at tingnan ang progress mo." },
-  { icon: ClipboardList, title: "Activity Logs", text: "I-record ang bawat workout at calories." },
-  { icon: Dumbbell, title: "Exercises", text: "Sariling catalog na may calories per minute." },
+  { icon: Target, title: "Goals", text: "Set your targets and track your progress." },
+  { icon: ClipboardList, title: "Activity Logs", text: "Record every workout and the calories you burn." },
+  { icon: Dumbbell, title: "Exercises", text: "Your own catalog with calories per minute." },
 ];
 
 export default function Home() {

@@ -6,7 +6,7 @@ import { ConfirmModal } from "@/components/ConfirmModal";
 import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/Field";
 import { Modal } from "@/components/Modal";
-import { api, ENDPOINTS, errMsg, num, UPDATE_METHOD, type Exercise } from "@/lib/reboot-api";
+import { api, ENDPOINTS, errMsg, normExercise, num, UPDATE_METHOD, type Exercise } from "@/lib/reboot-api";
 import { btnGhost, btnPrimary, cardCls, iconBtn } from "@/lib/styles";
 
 const empty = { name: "", category: "", caloriesPerMin: "" };
@@ -19,6 +19,8 @@ export function ExerciseCatalog({ exercises, onChanged }: Props) {
   const [form, setForm] = useState(empty);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const rows = (exercises as unknown as Record<string, unknown>[]).map(normExercise);
 
   function openNew() {
     setForm(empty);
@@ -39,10 +41,10 @@ export function ExerciseCatalog({ exercises, onChanged }: Props) {
     setError("");
     try {
       const body = JSON.stringify({
-        name: form.name.trim(),
-        category: form.category.trim(),
-        caloriesPerMin: Number(form.caloriesPerMin),
-      });
+  exercise_name: form.name.trim(),
+  category: form.category.trim(),
+  calories_per_minute: Number(form.caloriesPerMin),
+});
       if (editing === "new") {
         await api(ENDPOINTS.exercises, { method: "POST", body });
       } else {
@@ -87,11 +89,11 @@ export function ExerciseCatalog({ exercises, onChanged }: Props) {
         </p>
       )}
 
-      {exercises.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           icon={Dumbbell}
-          title="Wala pang exercise"
-          text="Magdagdag ng unang exercise para magamit sa activity logs."
+          title="No exercises yet"
+          text="Add your first exercise to use it in your activity logs."
         />
       ) : (
         <div className="overflow-x-auto">
@@ -105,7 +107,7 @@ export function ExerciseCatalog({ exercises, onChanged }: Props) {
               </tr>
             </thead>
             <tbody>
-              {exercises.map((ex) => (
+              {rows.map((ex) => (
                 <tr key={ex.id} className="border-b border-white/5 transition-colors last:border-0 hover:bg-white/5">
                   <td className="py-3 pr-4 font-medium">{ex.name}</td>
                   <td className="py-3 pr-4 text-neutral-300">{ex.category}</td>
@@ -175,7 +177,7 @@ export function ExerciseCatalog({ exercises, onChanged }: Props) {
       <ConfirmModal
         open={deleting !== null}
         title="Delete exercise?"
-        text={`Buburahin ang "${deleting?.name ?? ""}". Hindi na ito mababawi.`}
+        text={`"${deleting?.name ?? ""}" will be deleted. This can't be undone.`}
         busy={busy}
         onCancel={() => setDeleting(null)}
         onConfirm={remove}
