@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -99,9 +100,12 @@ export default function DashboardPage() {
           }
         }
         const [g, l] = await Promise.all([api.get<unknown>("/goals"), api.get<unknown>("/activity-logs")]);
-        setGoals(toList(g).length);
-        setLogs(toList(l).length);
-        await loadExercises();
+        const uid = p?.sub !== undefined ? Number(p.sub) : null;
+const mine = (rows: unknown) =>
+  toList<{ user_id?: number }>(rows).filter((r) => uid === null || Number(r.user_id) === uid);
+setGoals(mine(g).length);
+setLogs(mine(l).length);
+await loadExercises();
         setLoaded(true);
       } catch (e) {
         handle(e);
@@ -168,10 +172,10 @@ export default function DashboardPage() {
   }
 
   const stats = [
-    { label: "Goals", value: goals, icon: Target },
-    { label: "Activity logs", value: logs, icon: ClipboardList },
-    { label: "Exercises", value: exercises.length, icon: Dumbbell },
-  ];
+  { label: "Goals", value: goals, icon: Target, href: "/goals" },
+  { label: "Activity logs", value: logs, icon: ClipboardList, href: "/logs" },
+  { label: "Exercises", value: exercises.length, icon: Dumbbell, href: "#exercise-catalog" },
+];
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-10">
@@ -203,22 +207,24 @@ export default function DashboardPage() {
           <ProfileCard onNameChange={setName} />
 
           <div className="grid gap-4 sm:grid-cols-3">
-            {stats.map(({ label, value, icon: Icon }) => (
-              <Card key={label} className="transition hover:-translate-y-1 hover:ring-emerald-500/50">
-                <CardContent className="flex items-center gap-4">
-                  <span className="grid size-11 place-items-center rounded-xl bg-emerald-500/15">
-                    <Icon className="size-5 text-emerald-500" />
-                  </span>
-                  <div>
-                    <p className="text-2xl font-bold">{value}</p>
-                    <p className="text-xs text-muted-foreground">{label}</p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+  {stats.map(({ label, value, icon: Icon, href }) => (
+    <Link key={label} href={href} className="block">
+      <Card className="h-full cursor-pointer transition hover:-translate-y-1 hover:ring-emerald-500/50">
+        <CardContent className="flex items-center gap-4">
+          <span className="grid size-11 place-items-center rounded-xl bg-emerald-500/15">
+            <Icon className="size-5 text-emerald-500" />
+          </span>
+          <div>
+            <p className="text-2xl font-bold">{value}</p>
+            <p className="text-xs text-muted-foreground">{label}</p>
           </div>
+        </CardContent>
+      </Card>
+    </Link>
+  ))}
+</div>
 
-          <Card>
+          <Card id="exercise-catalog" className="scroll-mt-6">
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Exercise catalog</CardTitle>
               {!showForm && (
