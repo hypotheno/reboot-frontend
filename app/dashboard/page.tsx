@@ -1,10 +1,14 @@
 "use client";
-import ProfileCard from "@/components/ProfileCard";
+
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Target, ClipboardList, Dumbbell, Plus, Pencil, Trash2, X, Loader2 } from "lucide-react";
+import {
+  Activity, ClipboardList, Dumbbell, HeartPulse, Loader2, LogOut,
+  Pencil, PersonStanding, Plus, Target, Trash2, X,
+} from "lucide-react";
+import ProfileCard from "@/components/ProfileCard";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -23,10 +27,30 @@ type Exercise = {
 type Form = { exercise_name: string; category: string; calories_per_minute: string; description: string };
 const empty: Form = { exercise_name: "", category: "", calories_per_minute: "", description: "" };
 
+const primary = "cursor-pointer bg-emerald-500 text-white hover:bg-emerald-600";
+
 function toList<T>(v: unknown): T[] {
   if (Array.isArray(v)) return v as T[];
   const d = (v as { data?: unknown } | null)?.data;
   return Array.isArray(d) ? (d as T[]) : [];
+}
+
+// Shows public/exercises/<category>.jpg if it exists, otherwise an icon
+function ExerciseImage({ category }: { category: string }) {
+  const [failed, setFailed] = useState(false);
+  const c = category.trim().toLowerCase();
+  const Icon = c === "strength" ? Dumbbell : c === "cardio" ? HeartPulse : c === "flexibility" ? PersonStanding : Activity;
+
+  return (
+    <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-emerald-500/30 to-teal-900/40">
+      {failed ? (
+        <Icon className="size-7 text-emerald-300" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`/exercises/${c}.jpg`} alt="" onError={() => setFailed(true)} className="size-full object-cover" />
+      )}
+    </span>
+  );
 }
 
 export default function DashboardPage() {
@@ -53,7 +77,6 @@ export default function DashboardPage() {
     [router]
   );
 
-  // GET
   const loadExercises = useCallback(async () => {
     try {
       setExercises(toList<Exercise>(await api.get<unknown>("/exercises")));
@@ -72,7 +95,7 @@ export default function DashboardPage() {
             const u = await api.get<{ full_name?: string } | null>(`/users/${p.sub}`);
             if (u?.full_name) setName(u.full_name);
           } catch {
-            /* fallback */
+            /* keep default name */
           }
         }
         const [g, l] = await Promise.all([api.get<unknown>("/goals"), api.get<unknown>("/activity-logs")]);
@@ -105,7 +128,6 @@ export default function DashboardPage() {
     setError("");
   }
 
-  // POST (add) at PUT (edit)
   async function submit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -129,9 +151,9 @@ export default function DashboardPage() {
     }
   }
 
-  // DELETE
   async function remove(x: Exercise) {
     if (!window.confirm(`Delete "${x.exercise_name}"?`)) return;
+    setError("");
     try {
       await api.delete(`/exercises/${x.exercise_id}`);
       await loadExercises();
@@ -154,31 +176,35 @@ export default function DashboardPage() {
   return (
     <main className="mx-auto max-w-4xl px-6 py-10">
       <header className="flex items-center justify-between border-b pb-4">
-        <h1 className="text-3xl font-bold tracking-tight">
-          RE<span className="text-emerald-500">:</span>BOOT
-        </h1>
-        <Button variant="outline" onClick={logout}>
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-700 shadow-lg shadow-emerald-500/30">
+            <Activity className="size-6 text-white" />
+          </span>
+          <h1 className="text-3xl font-bold tracking-tight">
+            RE<span className="text-emerald-500">:</span>BOOT
+          </h1>
+        </div>
+        <Button variant="outline" onClick={logout} className="cursor-pointer">
           <LogOut className="size-4" /> Logout
         </Button>
       </header>
 
-      {error && <p className="mt-6 text-sm text-red-500">{error}</p>}
+      {error && <p role="alert" className="mt-6 text-sm text-red-500">{error}</p>}
       {!loaded && !error && <p className="mt-6 text-sm text-muted-foreground">Loading your data…</p>}
 
       {loaded && (
         <div className="mt-6 grid gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Welcome back, {name}!</CardTitle>
-              <CardDescription>You are authenticated. Your JWT session is stored in LocalStorage.</CardDescription>
-            </CardHeader>
-          </Card>
-          
+          <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-700 to-neutral-900 p-8 text-white">
+            <Dumbbell className="absolute -right-4 -top-4 size-40 rotate-12 text-white/10" />
+            <h2 className="relative text-2xl font-bold">Welcome back, {name}!</h2>
+            <p className="relative mt-1 text-emerald-50">Better habits, stronger you.</p>
+          </section>
+
           <ProfileCard onNameChange={setName} />
 
           <div className="grid gap-4 sm:grid-cols-3">
             {stats.map(({ label, value, icon: Icon }) => (
-              <Card key={label}>
+              <Card key={label} className="transition hover:-translate-y-1 hover:ring-emerald-500/50">
                 <CardContent className="flex items-center gap-4">
                   <span className="grid size-11 place-items-center rounded-xl bg-emerald-500/15">
                     <Icon className="size-5 text-emerald-500" />
@@ -196,34 +222,43 @@ export default function DashboardPage() {
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Exercise catalog</CardTitle>
               {!showForm && (
-                <Button onClick={openAdd} className="bg-emerald-500 text-white hover:bg-emerald-600">
+                <Button onClick={openAdd} className={primary}>
                   <Plus className="size-4" /> Add
                 </Button>
               )}
             </CardHeader>
             <CardContent className="grid gap-4">
               {showForm && (
-                <form onSubmit={submit} className="grid gap-3 rounded-xl border p-4">
+                <form
+                  onSubmit={submit}
+                  onKeyDown={(e) => e.key === "Escape" && setShowForm(false)}
+                  className="grid gap-3 rounded-xl border p-4"
+                >
                   <div className="flex items-center justify-between">
                     <p className="font-medium">{editId === null ? "New exercise" : "Edit exercise"}</p>
-                    <button type="button" onClick={() => setShowForm(false)} aria-label="Cancel">
+                    <button type="button" onClick={() => setShowForm(false)} aria-label="Cancel" className="cursor-pointer">
                       <X className="size-4" />
                     </button>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="grid gap-2">
                       <Label htmlFor="ename">Name</Label>
-                      <Input id="ename" required maxLength={100} value={form.exercise_name}
+                      <Input id="ename" required autoFocus maxLength={100} value={form.exercise_name}
                         onChange={(e) => setForm({ ...form, exercise_name: e.target.value })} />
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor="ecat">Category</Label>
-                      <Input id="ecat" required maxLength={50} value={form.category}
+                      <Input id="ecat" required maxLength={50} list="categories" value={form.category}
                         onChange={(e) => setForm({ ...form, category: e.target.value })} />
+                      <datalist id="categories">
+                        <option value="Strength" />
+                        <option value="Cardio" />
+                        <option value="Flexibility" />
+                      </datalist>
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor="ecal">Cal/min</Label>
-                      <Input id="ecal" type="number" step="0.1" min="0" required value={form.calories_per_minute}
+                      <Input id="ecal" type="number" step="0.01" min="0" required value={form.calories_per_minute}
                         onChange={(e) => setForm({ ...form, calories_per_minute: e.target.value })} />
                     </div>
                   </div>
@@ -233,11 +268,11 @@ export default function DashboardPage() {
                       onChange={(e) => setForm({ ...form, description: e.target.value })} />
                   </div>
                   <div className="flex gap-2">
-                    <Button type="submit" disabled={saving} className="bg-emerald-500 text-white hover:bg-emerald-600">
+                    <Button type="submit" disabled={saving} className={primary}>
                       {saving && <Loader2 className="size-4 animate-spin" />}
                       {editId === null ? "Save" : "Update"}
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
+                    <Button type="button" variant="outline" onClick={() => setShowForm(false)} className="cursor-pointer">
                       Cancel
                     </Button>
                   </div>
@@ -256,15 +291,24 @@ export default function DashboardPage() {
                 <TableBody>
                   {exercises.map((x) => (
                     <TableRow key={x.exercise_id}>
-                      <TableCell className="font-medium">{x.exercise_name}</TableCell>
-                      <TableCell>{x.category}</TableCell>
+                      <TableCell className="font-medium">
+                        <div className="flex items-center gap-3">
+                          <ExerciseImage key={x.category} category={x.category} />
+                          {x.exercise_name}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs text-emerald-400">
+                          {x.category}
+                        </span>
+                      </TableCell>
                       <TableCell className="text-right">{x.calories_per_minute}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
-                          <Button size="icon" variant="outline" onClick={() => openEdit(x)} aria-label="Edit">
+                          <Button size="icon" variant="outline" onClick={() => openEdit(x)} aria-label="Edit" className="cursor-pointer">
                             <Pencil className="size-4" />
                           </Button>
-                          <Button size="icon" variant="outline" onClick={() => remove(x)} aria-label="Delete">
+                          <Button size="icon" variant="outline" onClick={() => remove(x)} aria-label="Delete" className="cursor-pointer">
                             <Trash2 className="size-4 text-red-500" />
                           </Button>
                         </div>

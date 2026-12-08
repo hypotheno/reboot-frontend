@@ -1,14 +1,15 @@
 "use client";
+
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { clearTokens, isLoggedIn } from "@/lib/auth";
+import { getToken } from "@/lib/reboot-api";
 
-// Itinataboy sa /login ang user kapag walang valid token.
+// Redirects to /login when there is no token.
 export function useAuthGuard() {
   const router = useRouter();
+
   useEffect(() => {
-    if (!isLoggedIn()) {
-      clearTokens();
+    if (!getToken()) {
       router.replace("/login");
     }
   }, [router]);

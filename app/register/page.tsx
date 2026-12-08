@@ -1,98 +1,93 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { isLoggedIn, saveTokens } from "@/lib/auth";
-import { loginRequest, registerRequest } from "@/lib/api";
+import { Field } from "@/components/Field";
+import { errMsg, login, register } from "@/lib/reboot-api";
+import { btnPrimary, cardCls } from "@/lib/styles";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState({
+    fullName: "",
+    email: "",
+    password: "",
+    confirm: "",
+    weight: "",
+    height: "",
+  });
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (isLoggedIn()) router.replace("/dashboard");
-  }, [router]);
+  const set = (key: keyof typeof form) => (e: ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const full_name = String(fd.get("full_name") ?? "").trim();
-    const username = String(fd.get("username") ?? "").trim();
-    const password = String(fd.get("password") ?? "");
-    const weight_kg = Number(fd.get("weight_kg"));
-    const height_cm = Number(fd.get("height_cm"));
-
     setError("");
-    setLoading(true);
+    if (form.password !== form.confirm) {
+      setError("Password and confirm password do not match.");
+      return;
+    }
+    setBusy(true);
     try {
-      await registerRequest({ full_name, email: username, password, weight_kg, height_cm });
-      const { accessToken, refreshToken } = await loginRequest(username, password);
-      saveTokens(accessToken, refreshToken);
+      const email = form.email.trim();
+      await register({
+        fullName: form.fullName.trim(),
+        email,
+        password: form.password,
+        weight: Number(form.weight),
+        height: Number(form.height),
+      });
+      await login(email, form.password);
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-      setLoading(false);
+      setError(errMsg(err));
+      setBusy(false);
     }
   }
 
   return (
-    <main className="grid min-h-screen place-items-center px-4 py-10">
-      <Card className="w-full max-w-sm">
-        <form onSubmit={onSubmit}>
-          <CardHeader>
-            <CardTitle className="text-2xl">Create Account</CardTitle>
-            <CardDescription>Join RE:BOOT and start tracking your progress.</CardDescription>
-          </CardHeader>
-          <CardContent className="mt-4 grid gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="full_name">Full name</Label>
-              <Input id="full_name" name="full_name" required maxLength={100} autoComplete="name" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="username">Username</Label>
-              <Input id="username" name="username" type="text" required autoComplete="username" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" name="password" type="password" required minLength={6} autoComplete="new-password" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-2">
-                <Label htmlFor="weight_kg">Weight (kg)</Label>
-                <Input id="weight_kg" name="weight_kg" type="number" step="0.1" min="1" required />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="height_cm">Height (cm)</Label>
-                <Input id="height_cm" name="height_cm" type="number" step="0.1" min="1" required />
-              </div>
-            </div>
-            {error && <p className="text-sm text-red-500">{error}</p>}
-            {loading && (
-              <p className="text-xs text-muted-foreground">
-                First request may take up to a minute while the server wakes up.
-              </p>
-            )}
-          </CardContent>
-          <CardFooter className="mt-4 flex-col gap-3">
-            <Button type="submit" disabled={loading} className="w-full bg-emerald-500 text-white hover:bg-emerald-600">
-              {loading && <Loader2 className="size-4 animate-spin" />}
-              Register
-            </Button>
-            <p className="text-sm text-muted-foreground">
-              Already have an account?{" "}
-              <Link href="/login" className="text-emerald-500 underline">
-                Login
-              </Link>
-            </p>
-          </CardFooter>
-        </form>
-      </Card>
-    </main>
+    <div className="px-6 py-12">
+      <form onSubmit={onSubmit} className={`${cardCls} mx-auto w-full max-w-md space-y-4 p-8`}>
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">
+            RE<span className="text-emerald-500">:</span>BOOT
+          </h1>
+          <p className="mt-1 text-neutral-400">Create an account to get started.</p>
+        </div>
+
+        <Field label="Full name" value={form.fullName} onChange={set("fullName")} autoComplete="name" required />
+        <Field label="Email" type="email" value={form.email} onChange={set("email")} autoComplete="email" required />
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Weight (kg)" type="number" step="0.01" min="1" value={form.weight} onChange={set("weight")} required />
+          <Field label="Height (cm)" type="number" step="0.01" min="1" value={form.height} onChange={set("height")} required />
+        </div>
+
+        <Field label="Password" type="password" minLength={6} value={form.password} onChange={set("password")} autoComplete="new-password" required />
+        <Field label="Confirm password" type="password" value={form.confirm} onChange={set("confirm")} autoComplete="new-password" required />
+
+        {error && (
+          <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400 animate-fade-in">
+            {error}
+          </p>
+        )}
+
+        <button type="submit" disabled={busy} className={`${btnPrimary} w-full`}>
+          {busy && <Loader2 className="size-4 animate-spin" />}
+          {busy ? "Creating account..." : "Create account"}
+        </button>
+
+        <p className="text-center text-sm text-neutral-400">
+          Already have an account?{" "}
+          <Link href="/login" className="text-emerald-400 underline-offset-4 hover:underline">
+            Login
+          </Link>
+        </p>
+      </form>
+    </div>
   );
 }

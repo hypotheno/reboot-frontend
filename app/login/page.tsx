@@ -1,82 +1,97 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { isLoggedIn, saveTokens } from "@/lib/auth";
-import { loginRequest } from "@/lib/api";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Field } from "@/components/Field";
+import { errMsg, login } from "@/lib/reboot-api";
+import { btnPrimary, cardCls, iconBtn, inputCls } from "@/lib/styles";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (isLoggedIn()) router.replace("/dashboard");
-  }, [router]);
-
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const username = String(fd.get("username") ?? "").trim();
-    const password = String(fd.get("password") ?? "");
-
+    setBusy(true);
     setError("");
-    setLoading(true);
     try {
-      const { accessToken, refreshToken } = await loginRequest(username, password);
-      saveTokens(accessToken, refreshToken);
+      await login(email.trim(), password);
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-      setLoading(false);
+      setError(errMsg(err));
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <main className="grid min-h-screen place-items-center px-4">
-      <Card className="w-full max-w-sm">
-        <form onSubmit={onSubmit}>
-          <CardHeader>
-            <CardTitle className="text-2xl">
-              RE<span className="text-emerald-500">:</span>BOOT
-            </CardTitle>
-            <CardDescription>Better habits, stronger you. Log in to continue.</CardDescription>
-          </CardHeader>
-          <CardContent className="mt-4 grid gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="username">Username</Label>
-              <Input id="username" name="username" type="text" required autoComplete="username" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" name="password" type="password" required autoComplete="current-password" />
-            </div>
-            {error && <p className="text-sm text-red-500">{error}</p>}
-            {loading && (
-              <p className="text-xs text-muted-foreground">
-                First request may take up to a minute while the server wakes up.
-              </p>
-            )}
-          </CardContent>
-          <CardFooter className="mt-4 flex-col gap-3">
-            <Button type="submit" disabled={loading} className="w-full bg-emerald-500 text-white hover:bg-emerald-600">
-              {loading && <Loader2 className="size-4 animate-spin" />}
-              Login
-            </Button>
-            <p className="text-sm text-muted-foreground">
-              No account yet?{" "}
-              <Link href="/register" className="text-emerald-500 underline">
-                Register
-              </Link>
-            </p>
-          </CardFooter>
-        </form>
-      </Card>
-    </main>
+    <div className="px-6 py-12">
+      <form onSubmit={onSubmit} className={`${cardCls} mx-auto w-full max-w-md space-y-5 p-8`}>
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">
+            RE<span className="text-emerald-500">:</span>BOOT
+          </h1>
+          <p className="mt-1 text-neutral-400">Better habits, stronger you. Log in to continue.</p>
+        </div>
+
+        <Field
+          label="Email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
+          required
+        />
+
+        <div className="space-y-1.5">
+          <label htmlFor="password" className="text-sm font-medium text-neutral-200">
+            Password
+          </label>
+          <div className="relative">
+            <input
+              id="password"
+              type={show ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+              className={`${inputCls} pr-12`}
+            />
+            <button
+              type="button"
+              onClick={() => setShow((s) => !s)}
+              className={`${iconBtn} absolute right-1 top-1/2 -translate-y-1/2 border-0`}
+              aria-label={show ? "Hide password" : "Show password"}
+            >
+              {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400 animate-fade-in">
+            {error}
+          </p>
+        )}
+
+        <button type="submit" disabled={busy} className={`${btnPrimary} w-full`}>
+          {busy && <Loader2 className="size-4 animate-spin" />}
+          {busy ? "Logging in..." : "Login"}
+        </button>
+
+        <p className="text-center text-sm text-neutral-400">
+          No account yet?{" "}
+          <Link href="/register" className="text-emerald-400 underline-offset-4 hover:underline">
+            Register
+          </Link>
+        </p>
+      </form>
+    </div>
   );
 }
